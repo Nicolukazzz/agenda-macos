@@ -52,6 +52,13 @@ import SwiftUI
                 CardNote(text: "Card note explains the row above.")
             }
 
+            SectionHeader("Show more")
+            Card {
+                CardRow(icon: "text.line.first.and.arrowtriangle.forward") { Text("A shortened list ends with this row") }
+                CardDivider()
+                ShowMoreButton(title: "Show 4 more") {}
+            }
+
             SectionHeader("Pickers")
             HStack(alignment: .top, spacing: Theme.Space.xl) {
                 AgendaCalendar(date: $date)
@@ -61,7 +68,6 @@ import SwiftUI
             SectionHeader("Feedback")
             Banner(title: "Banner title", message: "/path/to/folder") { Button("Action") {}.buttonStyle(.glass) }
             ValidationMessage(text: "Validation message")
-
             SectionHeader("Rewards")
             HStack(spacing: Theme.Space.l) {
                 CheckCircle(isOn: false, colorHex: hex, size: 17) {}

@@ -92,6 +92,27 @@ struct TaskRow: View {
     }
 }
 
+/// Row that ends a shortened card: "Show N more" / "Show less".
+struct ShowMoreButton: View {
+    let title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: {
+            withAnimation(Theme.Motion.snappy) { action() }
+        }) {
+            Text(title)
+                .font(Theme.Font.rowDetail.weight(.semibold))
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Space.m)
+                .padding(.vertical, Theme.Space.s)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// Glass bar to add a task in one line: `Lab report #so friday 6pm !`.
 /// Shows how the text will be understood before pressing Return.
 struct QuickAddBar: View {
