@@ -107,7 +107,14 @@ final class RemindersSync {
     private func syncOnce() async {
         guard let context, access == .granted else { return }
         guard let openIDs = await openReminderIDs() else { return }
-        guard let tasks = try? context.fetch(FetchDescriptor<TaskItem>()) else { return }
+        let tasks: [TaskItem]
+        do {
+            tasks = try context.fetch(FetchDescriptor<TaskItem>())
+        } catch {
+            lastError = error.localizedDescription
+            Self.log.error("Reminders sync could not read tasks: \(error.localizedDescription, privacy: .public)")
+            return
+        }
 
         let defaults = UserDefaults.standard
         let previouslyLinked = Set(defaults.stringArray(forKey: Self.linkedKey) ?? [])
@@ -176,6 +183,7 @@ final class RemindersSync {
             }
 
             // Open reminders made elsewhere become tasks.
+            var pulledIDs: [String] = []
             for id in openIDs where !liveIDs.contains(id) && !previouslyLinked.contains(id) && !removed.contains(id) {
                 guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { continue }
                 let fields = fields(of: reminder)
@@ -184,12 +192,14 @@ final class RemindersSync {
                 task.createsReminder = true
                 link(task, to: reminder, fields: fields)
                 context.insert(task)
+                pulledIDs.append(id)
             }
 
             if storeChanged { try store.commit() }
             if context.hasChanges { try context.save() }
 
-            let linkedNow = (try? context.fetch(FetchDescriptor<TaskItem>()))?.compactMap(\.reminderID) ?? Array(liveIDs)
+            // The tasks already in memory plus the ones pulled in this pass: no second full fetch.
+            let linkedNow = live.compactMap(\.reminderID) + pulledIDs
             defaults.set(linkedNow, forKey: Self.linkedKey)
             defaults.set(removed.ids, forKey: Self.removedKey)
             lastSync = .now

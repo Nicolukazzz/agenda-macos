@@ -22,10 +22,22 @@ enum MoneyService {
 
     /// Logs every subscription or salary charge due by now. Safe to call often.
     static func chargeRecurring(_ context: ModelContext) {
-        guard let items = try? context.fetch(FetchDescriptor<RecurringMoney>(predicate: #Predicate { $0.isActive })) else { return }
+        let items: [RecurringMoney]
+        do {
+            items = try context.fetch(FetchDescriptor<RecurringMoney>(predicate: #Predicate { $0.isActive }))
+        } catch {
+            log.error("Recurring charges could not be read: \(error.localizedDescription, privacy: .public)")
+            return
+        }
         let added = items.reduce(0) { $0 + $1.chargeDue(copPerUSD: currentRate, in: context) }
         guard added > 0 else { return }
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            // The charges stay in the context, so the next save can still take them.
+            log.error("Recurring charges not saved: \(error.localizedDescription, privacy: .public)")
+            return
+        }
         log.info("Logged \(added) recurring charges")
     }
 

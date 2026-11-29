@@ -17,7 +17,6 @@ struct RootView: View {
                     semester.normalizeDates()
                     ScheduleImporter.importPending(into: semester, context: context)
                     MoneyCategory.seedDefaults(in: context)
-                    BackupService.runDailyBackup(context, classesRoot: appState.classesRootURL)
                     appState.reminders.attach(context)
                 }
                 .onReceive(RemindersSync.triggers) { _ in appState.reminders.schedule() }
