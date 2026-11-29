@@ -37,6 +37,8 @@ enum ClassAlerts {
         let alerts = isEnabled ? plan(context, semester: semester) : []
         let ids = alerts.map(\.id)
         guard ids != scheduled else { return }
+        let previous = scheduled
+        // Marked now so rapid saves don't queue duplicate passes; rolled back if macOS rejects any.
         scheduled = ids
 
         let center = UNUserNotificationCenter.current()
@@ -45,11 +47,15 @@ enum ClassAlerts {
             let stale = await center.pendingNotificationRequests().map(\.identifier)
                 .filter { $0.hasPrefix(ClassAlertPlanner.idPrefix) && !ids.contains($0) }
             center.removePendingNotificationRequests(withIdentifiers: stale)
+            var failed = false
             for alert in alerts {
                 do { try await center.add(request(for: alert)) } catch {
+                    failed = true
                     log.error("Class alert failed: \(error.localizedDescription, privacy: .public)")
                 }
             }
+            // A rejection would otherwise never be retried; forget the ids so the next refresh tries again.
+            if failed, scheduled == ids { scheduled = previous }
         }
     }
 

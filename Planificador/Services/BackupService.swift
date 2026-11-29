@@ -3,11 +3,13 @@ import Foundation
 import OSLog
 import SwiftData
 
+/// Shared by the main actor and the background write.
+nonisolated private let log = Logger(subsystem: "com.nicolas.agenda", category: "Backup")
+
 /// Exports the database to JSON and restores it. Daily automatic backups go to
 /// `~/Documents/PUJ/.respaldos/` (next to the classes folder), keeping the newest 14.
 @MainActor
 enum BackupService {
-    private static let log = Logger(subsystem: "com.nicolas.agenda", category: "Backup")
 
     /// `<parent of classes root>/.respaldos`, e.g. `~/Documents/PUJ/.respaldos`.
     static func folder(classesRoot: URL) -> URL {
@@ -64,21 +66,39 @@ enum BackupService {
         try snapshot(context).encoded().write(to: url, options: .atomic)
     }
 
+    /// Documents already being written, so two callers on the same day can't write twice.
+    private static var inFlight: Set<String> = []
+
     /// Writes today's backup once per day and prunes old ones. Never throws into the UI.
+    ///
+    /// The snapshot is read on the main actor (SwiftData requires it); encoding and the disk
+    /// work happen in the background, so opening the app never waits on a JSON write.
     static func runDailyBackup(_ context: ModelContext, classesRoot: URL) {
         guard !AppEnvironment.isPreview else { return }
         let folder = folder(classesRoot: classesRoot)
         let target = folder.appending(path: BackupRotation.fileName(for: .now))
-        guard !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) else { return }
+        let key = target.path(percentEncoded: false)
+        guard !inFlight.contains(key), !FileManager.default.fileExists(atPath: key) else { return }
         do {
             // Don't create an empty backup before the first semester exists.
             guard try context.fetchCount(FetchDescriptor<Semester>()) > 0 else { return }
-            try export(context, to: target)
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
-            for name in BackupRotation.expired(names) {
-                try? FileManager.default.removeItem(at: folder.appending(path: name))
+            let backup = try snapshot(context)
+            inFlight.insert(key)
+            Task.detached(priority: .utility) {
+                defer { Task { @MainActor in inFlight.remove(key) } }
+                do {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try backup.encoded().write(to: target, options: .atomic)
+                    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+                    for name in BackupRotation.expired(names) {
+                        do { try FileManager.default.removeItem(at: folder.appending(path: name)) }
+                        catch { log.error("Could not prune old backup \(name, privacy: .public): \(error.localizedDescription, privacy: .public)") }
+                    }
+                    log.info("Daily backup written: \(target.lastPathComponent, privacy: .public)")
+                } catch {
+                    log.error("Daily backup failed: \(error.localizedDescription, privacy: .public)")
+                }
             }
-            log.info("Daily backup written: \(target.lastPathComponent, privacy: .public)")
         } catch {
             log.error("Daily backup failed: \(error.localizedDescription, privacy: .public)")
         }
