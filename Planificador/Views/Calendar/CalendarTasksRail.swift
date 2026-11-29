@@ -6,8 +6,7 @@ import SwiftUI
 ///
 /// Dated tasks keep their date order (overdue first, then the soonest); undated tasks follow
 /// in their own card, so a task without a day is never lost just because it has no day.
-/// A long list of dated tasks is shortened until the user asks for all of them, keeping the
-/// undated card within reach.
+/// A long list is shortened until the user asks for all of it, keeping the other card within reach.
 struct CalendarTasksRail: View {
     let semester: Semester
     let tasks: [TaskItem]
@@ -15,22 +14,51 @@ struct CalendarTasksRail: View {
     var onOpen: (TaskItem) -> Void
     var onOpenAll: () -> Void
 
-    /// How many dated tasks are shown before "Show all".
-    private static let datedPreview = 8
+    @Environment(\.now) private var now
 
+    /// How many rows a card shows before "Show N more".
+    private static let previewCount = 8
+
+    /// Tasks completed here in the last day. The calendar only queries open tasks, so the rail
+    /// keeps these so a finished row fades out like it does on the Tasks page, and can be undone.
+    @State private var lingering: [TaskItem] = []
     @State private var showsAllDated = false
+    @State private var showsAllUndated = false
 
-    private var pending: [TaskItem] {
-        tasks.filter { task in
-            guard !task.isDone else { return false }
-            return task.area.map { $0.semester?.isActive == true } ?? true
+    var body: some View {
+        let pending = pendingTasks
+        let dated = datedTasks(in: pending)
+        let undated = undatedTasks(in: pending)
+
+        Group {
+            if isShown {
+                panel(pending: pending, dated: dated, undated: undated)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                tab(pending: pending)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
     }
 
-    private var dated: [TaskItem] {
+    // MARK: Data
+
+    /// Open tasks of the active semester, plus the ones finished in the last day.
+    private var pendingTasks: [TaskItem] {
+        let dayAgo = now.addingTimeInterval(-86_400)
+        let known = Set(tasks.map(ObjectIdentifier.init))
+        let all = tasks + lingering.filter { !known.contains(ObjectIdentifier($0)) }
+        return all.filter { task in
+            guard task.area.map({ $0.semester?.isActive == true }) ?? true else { return false }
+            return !task.isDone || (task.completedAt ?? .distantPast) > dayAgo
+        }
+    }
+
+    private func datedTasks(in pending: [TaskItem]) -> [TaskItem] {
         pending
             .filter { $0.dueDate != nil }
             .sorted { a, b in
+                if a.isDone != b.isDone { return !a.isDone }
                 let left = a.dueDate ?? .distantFuture
                 let right = b.dueDate ?? .distantFuture
                 if left != right { return left < right }
@@ -39,52 +67,48 @@ struct CalendarTasksRail: View {
             }
     }
 
-    private var undated: [TaskItem] {
+    private func undatedTasks(in pending: [TaskItem]) -> [TaskItem] {
         pending
             .filter { $0.dueDate == nil }
             .sorted { a, b in
+                if a.isDone != b.isDone { return !a.isDone }
                 if a.priority != b.priority { return a.priority > b.priority }
                 return a.createdAt < b.createdAt
             }
     }
 
-    private var shownDated: [TaskItem] {
-        showsAllDated ? dated : Array(dated.prefix(Self.datedPreview))
-    }
-
-    var body: some View {
-        if isShown {
-            panel
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+    private func toggle(_ task: TaskItem) {
+        task.toggleDone()
+        if task.isDone {
+            if !lingering.contains(where: { $0 === task }) { lingering.append(task) }
         } else {
-            tab
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+            lingering.removeAll { $0 === task }
         }
     }
 
     // MARK: Panel
 
-    private var panel: some View {
+    private func panel(pending: [TaskItem], dated: [TaskItem], undated: [TaskItem]) -> some View {
         VStack(spacing: 0) {
-            header
+            header(pending: pending)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
                     QuickAddBar(areas: semester.sortedAreas, placeholder: "Add a task…")
-                    datedSection
-                    undatedSection
+                    datedSection(dated)
+                    undatedSection(undated)
                 }
                 .padding(Theme.Space.l)
             }
         }
-        .frame(width: 320)
+        .frame(width: Theme.Size.railWidth)
         .background(.background)
         .overlay(alignment: .leading) {
             Rectangle().fill(Theme.Palette.gridLine).frame(width: 1)
         }
     }
 
-    private var header: some View {
+    private func header(pending: [TaskItem]) -> some View {
         HStack(spacing: Theme.Space.s) {
             Label("Tasks", systemImage: "checklist")
                 .font(Theme.Font.sectionTitle)
@@ -105,52 +129,54 @@ struct CalendarTasksRail: View {
         .padding(.vertical, Theme.Space.m)
     }
 
-    private var datedSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
+    private func datedSection(_ dated: [TaskItem]) -> some View {
+        let shown = showsAllDated ? dated : Array(dated.prefix(Self.previewCount))
+        return VStack(alignment: .leading, spacing: Theme.Space.s) {
             SectionHeader("Upcoming", detail: dated.isEmpty ? nil : "\(dated.count)")
             Card {
-                if shownDated.isEmpty {
+                if shown.isEmpty {
                     CardRow {
                         Text("Nothing due. The week is clear.")
                             .font(Theme.Font.rowDetail)
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    ForEach(Array(shownDated.enumerated()), id: \.element.liveID) { index, task in
-                        if index > 0 { CardDivider() }
-                        RailTaskRow(task: task, onOpen: onOpen)
+                    ForEach(Array(shown.enumerated()), id: \.element.liveID) { index, task in
+                        if index > 0 { CardDivider(inset: Theme.Space.m) }
+                        RailTaskRow(task: task, onOpen: onOpen, onToggle: { toggle(task) })
                     }
-                    if dated.count > Self.datedPreview {
-                        CardDivider()
-                        Button(showsAllDated ? "Show less" : "Show \(dated.count - Self.datedPreview) more") {
-                            withAnimation(Theme.Motion.snappy) { showsAllDated.toggle() }
+                    if dated.count > Self.previewCount {
+                        CardDivider(inset: Theme.Space.m)
+                        ShowMoreButton(title: showsAllDated ? "Show less" : "Show \(dated.count - Self.previewCount) more") {
+                            showsAllDated.toggle()
                         }
-                        .buttonStyle(.plain)
-                        .font(Theme.Font.rowDetail.weight(.semibold))
-                        .foregroundStyle(.tint)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, Theme.Space.m)
-                        .padding(.vertical, Theme.Space.s)
                     }
                 }
             }
         }
     }
 
-    private var undatedSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
+    private func undatedSection(_ undated: [TaskItem]) -> some View {
+        let shown = showsAllUndated ? undated : Array(undated.prefix(Self.previewCount))
+        return VStack(alignment: .leading, spacing: Theme.Space.s) {
             SectionHeader("No Date", detail: undated.isEmpty ? nil : "\(undated.count)")
             Card {
-                if undated.isEmpty {
+                if shown.isEmpty {
                     CardRow {
                         Text("Every task has a day.")
                             .font(Theme.Font.rowDetail)
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    ForEach(Array(undated.enumerated()), id: \.element.liveID) { index, task in
-                        if index > 0 { CardDivider() }
-                        RailTaskRow(task: task, onOpen: onOpen)
+                    ForEach(Array(shown.enumerated()), id: \.element.liveID) { index, task in
+                        if index > 0 { CardDivider(inset: Theme.Space.m) }
+                        RailTaskRow(task: task, onOpen: onOpen, onToggle: { toggle(task) })
+                    }
+                    if undated.count > Self.previewCount {
+                        CardDivider(inset: Theme.Space.m)
+                        ShowMoreButton(title: showsAllUndated ? "Show less" : "Show \(undated.count - Self.previewCount) more") {
+                            showsAllUndated.toggle()
+                        }
                     }
                 }
             }
@@ -159,39 +185,33 @@ struct CalendarTasksRail: View {
 
     // MARK: Collapsed tab
 
-    private var tab: some View {
-        Button {
+    private func tab(pending: [TaskItem]) -> some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: Theme.Radius.control + 2,
+            bottomLeadingRadius: Theme.Radius.control + 2)
+        return Button {
             withAnimation(Theme.Motion.standard) { isShown = true }
         } label: {
             VStack(spacing: Theme.Space.s - 2) {
                 Image(systemName: "checklist")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(Theme.Font.rowDetail.weight(.semibold))
                 if !pending.isEmpty {
                     Text("\(pending.count)")
                         .font(Theme.Font.caption.monospacedDigit().weight(.semibold))
                 }
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(Theme.Font.caption.weight(.bold))
                     .foregroundStyle(.tertiary)
             }
             .foregroundStyle(.secondary)
             .padding(.vertical, Theme.Space.m)
-            .frame(width: 34, height: 132)
+            .frame(width: Theme.Size.railTabWidth, height: Theme.Size.railTabHeight)
             .background(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: Theme.Radius.control + 2,
-                    bottomLeadingRadius: Theme.Radius.control + 2
-                )
-                .fill(Theme.Palette.cardFill)
-                .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+                shape
+                    .fill(Theme.Palette.cardFill)
+                    .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
             )
-            .overlay(alignment: .leading) {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: Theme.Radius.control + 2,
-                    bottomLeadingRadius: Theme.Radius.control + 2
-                )
-                .strokeBorder(Theme.Palette.gridLine, lineWidth: 1)
-            }
+            .overlay(alignment: .leading) { shape.strokeBorder(Theme.Palette.gridLine, lineWidth: 1) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -205,16 +225,22 @@ struct CalendarTasksRail: View {
 private struct RailTaskRow: View {
     @Bindable var task: TaskItem
     var onOpen: (TaskItem) -> Void
+    var onToggle: () -> Void
 
     var body: some View {
+        // The check sits outside the draggable, tappable part, like in `TaskChip`: a click on it
+        // never starts a drag or opens the editor.
         HStack(alignment: .top, spacing: Theme.Space.s) {
-            CheckCircle(isOn: task.isDone, colorHex: task.displayColorHex, size: 18) { task.toggleDone() }
+            CheckCircle(isOn: task.isDone, colorHex: task.displayColorHex, size: 18, action: onToggle)
                 .padding(.top, 2)
+                .zIndex(1)
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 HStack(spacing: Theme.Space.xs) {
                     PriorityMark(priority: task.priority)
                     Text(task.title)
                         .font(Theme.Font.rowTitle)
+                        .strikethrough(task.isDone)
+                        .foregroundStyle(task.isDone ? .secondary : .primary)
                         .lineLimit(2)
                 }
                 HStack(spacing: Theme.Space.s) {
@@ -231,24 +257,30 @@ private struct RailTaskRow: View {
                         Label("\(task.subtasks.filter(\.isDone).count)/\(task.subtasks.count)", systemImage: "checklist")
                             .foregroundStyle(.secondary)
                     }
+                    if !task.scheduledBlocks.isEmpty {
+                        Image(systemName: "calendar.badge.clock")
+                            .foregroundStyle(.secondary)
+                            .help("Scheduled in the calendar")
+                    }
                 }
                 .font(Theme.Font.caption)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onOpen(task) }
+            .draggable(CalendarDragPayload.task(task)) {
+                Text(task.title)
+                    .font(Theme.Font.chip)
+                    .padding(Theme.Space.xs)
+                    .background(Theme.Palette.eventFill(task.displayColorHex), in: RoundedRectangle(cornerRadius: Theme.Radius.chip))
+            }
         }
         .padding(.horizontal, Theme.Space.m)
         .padding(.vertical, Theme.Space.s + 1)
         .frame(minHeight: 48)
-        .contentShape(Rectangle())
         .hoverHighlight()
-        .onTapGesture { onOpen(task) }
-        .draggable(CalendarDragPayload.task(task)) {
-            Text(task.title)
-                .font(Theme.Font.chip)
-                .padding(Theme.Space.xs)
-                .background(Theme.Palette.eventFill(task.displayColorHex), in: RoundedRectangle(cornerRadius: Theme.Radius.chip))
-        }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen(task) }
     }
 }

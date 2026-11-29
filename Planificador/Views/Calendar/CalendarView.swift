@@ -65,7 +65,7 @@ struct CalendarView: View {
                     )
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: Theme.Size.calendarMinWidth, maxWidth: .infinity, maxHeight: .infinity)
 
             CalendarTasksRail(
                 semester: semester,

@@ -40,6 +40,12 @@ enum Theme {
         static let rowHeight: CGFloat = 54
         static let bigButtonHeight: CGFloat = 52
         static let peekWidth: CGFloat = 280
+        /// The calendar's tasks panel, and the tab it collapses into.
+        static let railWidth: CGFloat = 320
+        static let railTabWidth: CGFloat = 34
+        static let railTabHeight: CGFloat = 132
+        /// Narrowest the month/week grid may get before it stops being readable.
+        static let calendarMinWidth: CGFloat = 420
     }
 
     enum Font {
