@@ -100,6 +100,8 @@ struct QuickAddBar: View {
     /// Prefilled course (e.g. inside a course page).
     var defaultArea: Area?
     var focusOnAppear = false
+    /// Wording for the field; the calendar rail uses a shorter one.
+    var placeholder = "Add a task — “Lab report #so friday 6pm !”"
     var onAdded: () -> Void = {}
 
     @State private var text = ""
@@ -119,7 +121,7 @@ struct QuickAddBar: View {
                     .font(.system(size: 22))
                     .foregroundStyle(.tint)
                 TagCompletionField(
-                    placeholder: "Add a task — “Lab report #so friday 6pm !”",
+                    placeholder: placeholder,
                     text: $text, areas: areas, style: .plain, autofocus: focusOnAppear, onSubmit: add)
             }
             .font(Theme.Font.rowTitle)

@@ -9,7 +9,13 @@ struct CalendarView: View {
     let semester: Semester
 
     @Query private var blocks: [Block]
+    /// The calendar itself shows tasks that have a day.
     @Query(filter: #Predicate<TaskItem> { $0.dueDate != nil }) private var dueTasks: [TaskItem]
+    /// The rail also needs the tasks without a day, and drops can give them one.
+    @Query(filter: #Predicate<TaskItem> { !$0.isDone }) private var openTasks: [TaskItem]
+
+    /// The right-hand tasks tab stays where the user left it.
+    @AppStorage("calendarTasksRailShown") private var showsTaskRail = true
 
     @State private var editorTarget: BlockEditorTarget?
     @State private var editingTask: TaskItem?
@@ -29,35 +35,47 @@ struct CalendarView: View {
         let items = CalendarFeed.items(for: blocks, in: interval, breaks: semester.breaks, math: math)
         let tasks = dueTasks.filter { task in task.dueDate.map { interval.contains($0) } ?? false }
 
-        Group {
-            switch appState.calendarMode {
-            case .month:
-                MonthView(
-                    anchor: appState.calendarAnchor, items: items, tasks: tasks,
-                    math: math,
-                    onOpen: { editorTarget = .existing($0) },
-                    onOpenTask: { editingTask = $0 },
-                    onCreate: { day, kind in editorTarget = newTarget(on: day, kind: kind) },
-                    onOpenDay: { day in
-                        withAnimation(Theme.Motion.standard) {
-                            appState.calendarAnchor = day
-                            appState.calendarMode = .week
-                        }
-                    },
-                    onDrop: handleDrop
-                )
-            case .week:
-                WeekView(
-                    anchor: appState.calendarAnchor, items: items, tasks: tasks, math: math,
-                    onOpen: { editorTarget = .existing($0) },
-                    onOpenTask: { editingTask = $0 },
-                    onCreate: { start, end in editorTarget = .new(start: start, end: end, area: nil, kind: .event) },
-                    onReschedule: requestReschedule,
-                    onDrop: handleDrop,
-                    onDropAtTime: handleDropAtTime
-                )
+        HStack(spacing: 0) {
+            Group {
+                switch appState.calendarMode {
+                case .month:
+                    MonthView(
+                        anchor: appState.calendarAnchor, items: items, tasks: tasks,
+                        math: math,
+                        onOpen: { editorTarget = .existing($0) },
+                        onOpenTask: { editingTask = $0 },
+                        onCreate: { day, kind in editorTarget = newTarget(on: day, kind: kind) },
+                        onOpenDay: { day in
+                            withAnimation(Theme.Motion.standard) {
+                                appState.calendarAnchor = day
+                                appState.calendarMode = .week
+                            }
+                        },
+                        onDrop: handleDrop
+                    )
+                case .week:
+                    WeekView(
+                        anchor: appState.calendarAnchor, items: items, tasks: tasks, math: math,
+                        onOpen: { editorTarget = .existing($0) },
+                        onOpenTask: { editingTask = $0 },
+                        onCreate: { start, end in editorTarget = .new(start: start, end: end, area: nil, kind: .event) },
+                        onReschedule: requestReschedule,
+                        onDrop: handleDrop,
+                        onDropAtTime: handleDropAtTime
+                    )
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            CalendarTasksRail(
+                semester: semester,
+                tasks: openTasks,
+                isShown: $showsTaskRail,
+                onOpen: { editingTask = $0 },
+                onOpenAll: { appState.selection = .tasks }
+            )
         }
+        .animation(Theme.Motion.standard, value: showsTaskRail)
         .peekHost()
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
@@ -100,6 +118,15 @@ struct CalendarView: View {
             }
             .pickerStyle(.segmented)
             .fixedSize()
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                withAnimation(Theme.Motion.standard) { showsTaskRail.toggle() }
+            } label: {
+                Label("Tasks Panel", systemImage: "sidebar.right")
+            }
+            .help(showsTaskRail ? "Hide the tasks panel (⌥⌘B)" : "Show the tasks panel (⌥⌘B)")
+            .keyboardShortcut("b", modifiers: [.command, .option])
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
@@ -204,11 +231,16 @@ struct CalendarView: View {
         pendingChange = nil
     }
 
+    /// A task by its drag payload key: dated ones come from the calendar query, undated from the rail's.
+    private func task(withKey key: String) -> TaskItem? {
+        dueTasks.first { CalendarFeed.key(for: $0) == key } ?? openTasks.first { CalendarFeed.key(for: $0) == key }
+    }
+
     /// Dropping a task on the hour grid reserves an hour of work for it; events dropped there move.
     private func handleDropAtTime(_ payload: String, _ start: Date) -> Bool {
         let parts = payload.split(separator: "|", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return false }
-        if parts[0] == "task", let task = dueTasks.first(where: { CalendarFeed.key(for: $0) == parts[1] }) {
+        if parts[0] == "task", let task = task(withKey: parts[1]) {
             let block = Block(title: task.title, start: start, end: start.addingTimeInterval(3600), area: task.area)
             block.linkedTask = task
             withAnimation(Theme.Motion.snappy) { context.insert(block) }
@@ -229,7 +261,7 @@ struct CalendarView: View {
             requestReschedule(item, start, start.addingTimeInterval(item.end.timeIntervalSince(item.start)))
             return true
         case "task":
-            guard let task = dueTasks.first(where: { CalendarFeed.key(for: $0) == parts[1] }) else { return false }
+            guard let task = task(withKey: parts[1]) else { return false }
             let due = task.dueDate ?? day
             withAnimation(Theme.Motion.snappy) {
                 task.dueDate = task.dueHasTime ? math.date(day, keepingTimeOf: due) : math.date(day, atMinutes: 23 * 60 + 59)

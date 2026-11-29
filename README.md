@@ -6,7 +6,7 @@ Agenda is **fully offline**: no accounts, no servers, no network code. Everythin
 
 ## Features
 
-- **Calendar** — month view for deadlines and your own events; week view with your class timetable. Drag to create, move and resize; all-day events; repeating classes with "only this event / all events" edits and semester breaks.
+- **Calendar** — month view for deadlines and your own events; week view with your class timetable. Drag to create, move and resize; all-day events; repeating classes with "only this event / all events" edits and semester breaks. A tab on the right keeps upcoming deadlines and undated tasks in view, so starting something never means leaving the calendar.
 - **Tasks** — one-line quick add in English or Spanish: `Lab report #os friday 6pm !` or `Taller #so el otro miércoles`. Grouped into Overdue, Today, Tomorrow, This Week and Later; subtasks, priorities, and work blocks reserved in the calendar.
 - **Today** — today's classes, your own schedule, and what's due.
 - **Courses from folders** — reads `<classes root>/<YYYY-N>/<Course>/`. Each course gets a `#tag`, a color, a schedule, tasks, notes and a file browser.
