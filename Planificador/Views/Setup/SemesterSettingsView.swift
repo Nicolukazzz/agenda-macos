@@ -18,9 +18,11 @@ struct SemesterSettingsView: View {
                 CardRow(icon: "calendar") {
                     Text("Period")
                     Spacer()
-                    Text(periodText).foregroundStyle(.secondary)
+                    DatePill(date: startBinding, showsIcon: false)
+                    Image(systemName: "arrow.right").foregroundStyle(.tertiary)
+                    DatePill(date: endBinding, showsIcon: false)
                 }
-                CardNote(text: "Each semester covers its half of the year; weekly classes repeat within it.")
+                CardNote(text: "Weekly classes repeat only between these days. Ended early? Move the end here.")
             }
 
             SectionHeader("Breaks and Holidays", detail: "Optional")
@@ -56,9 +58,12 @@ struct SemesterSettingsView: View {
         }
     }
 
-    private var periodText: String {
-        let style = Date.FormatStyle(date: .abbreviated, time: .omitted)
-        return "\(semester.startDate.agenda(style)) – \(semester.endDate.agenda(style))"
+    private var startBinding: Binding<Date> {
+        Binding { semester.startDate } set: { semester.startDate = min(math.startOfDay($0), semester.endDate) }
+    }
+
+    private var endBinding: Binding<Date> {
+        Binding { semester.endDate } set: { semester.setEndDate(max(math.startOfDay($0), semester.startDate)) }
     }
 
     private func addBreak() {

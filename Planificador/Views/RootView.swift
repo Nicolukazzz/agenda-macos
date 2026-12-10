@@ -14,7 +14,6 @@ struct RootView: View {
         if let semester = activeSemesters.first {
             MainSplitView(semester: semester)
                 .task(id: semester.persistentModelID) {
-                    semester.normalizeDates()
                     ScheduleImporter.importPending(into: semester, context: context)
                     MoneyCategory.seedDefaults(in: context)
                     appState.reminders.attach(context)
