@@ -27,12 +27,15 @@ final class Semester {
         self.createdAt = .now
     }
 
-    /// Keeps the dates on the term's half of the year (`AAAA-1` Jan–Jun, `AAAA-2` Jul–Dec).
-    /// Also fixes semesters created by the first build, which asked for exact class dates.
-    func normalizeDates() {
-        guard let range = SemesterDates.range(for: name) else { return }
-        if startDate != range.start { startDate = range.start }
-        if endDate != range.end { endDate = range.end }
+    /// Moves the term's end and keeps the weekly classes in step: every class repeating up to the
+    /// old end (or past the new one) now repeats up to the new end.
+    func setEndDate(_ newEnd: Date) {
+        let oldEnd = endDate
+        endDate = newEnd
+        for block in areas.flatMap(\.blocks) {
+            guard let until = block.recurrence?.until, until == oldEnd || until > newEnd else { continue }
+            block.recurrence?.until = newEnd
+        }
     }
 
     var sortedAreas: [Area] {

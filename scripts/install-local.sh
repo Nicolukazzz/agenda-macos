@@ -19,6 +19,6 @@ osascript -e 'tell application id "com.nicolas.agenda" to quit' 2>/dev/null || t
 for _ in {1..20}; do pgrep -qf "/Applications/Agenda.app/Contents/MacOS/Agenda" || break; sleep 0.5; done
 rm -rf "/Applications/Agenda.app"
 ditto "$PRODUCT" "/Applications/Agenda.app"
-rm -rf "$PRODUCT"
+rm -rf "$(dirname "$PRODUCT")"   # no leftover copies of the app or its widget
 open "/Applications/Agenda.app"
 echo "Installed /Applications/Agenda.app"
