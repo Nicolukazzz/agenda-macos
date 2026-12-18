@@ -31,7 +31,9 @@ enum CalendarFeed {
             lookup[key] = block
             return BlockSnapshot(
                 id: key, start: block.start, end: block.end,
-                recurrence: block.recurrence, exceptionDates: block.exceptionDates)
+                recurrence: block.recurrence, exceptionDates: block.exceptionDates,
+                // Only classes skip semester breaks; personal events (and the iPhone copy of them) happen every day they repeat.
+                skipsBreaks: block.isClassSchedule)
         }
         return RecurrenceExpander.occurrences(of: snapshots, in: interval, breaks: breaks, math: math)
             .compactMap { occurrence in lookup[occurrence.blockID].map { CalendarItem(block: $0, occurrence: occurrence) } }
@@ -88,6 +90,8 @@ enum BlockActions {
         let source = item.block
         source.exceptionDates.append(math.startOfDay(item.start))
         let copy = Block(title: source.title, start: item.start, end: item.end, area: source.area, location: source.location, notes: source.notes, isAllDay: source.isAllDay)
+        // The moved day stays on the iPhone too, as its own event.
+        copy.addsToCalendar = source.addsToCalendar
         context.insert(copy)
         return copy
     }

@@ -64,12 +64,14 @@ final class RemindersSync {
     /// Asks macOS for access the first time "Create reminder" is turned on.
     func requestAccess() async {
         guard access == .notDetermined else { return }
+        var granted = false
         do {
-            _ = try await store.requestFullAccessToReminders()
+            granted = try await store.requestFullAccessToReminders()
         } catch {
             Self.log.error("Reminders access request failed: \(error.localizedDescription, privacy: .public)")
         }
-        access = Self.currentAccess()
+        // `authorizationStatus` can lag behind the answer until the app relaunches; trust the answer.
+        access = granted ? .granted : Self.currentAccess()
         if access == .granted {
             store.reset()
             schedule(delay: .zero)
@@ -79,7 +81,7 @@ final class RemindersSync {
     /// Coalesces bursts (typing, autosave, our own writes) into one pass.
     func schedule(delay: Duration = .milliseconds(700)) {
         guard context != nil else { return }
-        access = Self.currentAccess()
+        if access != .granted { access = Self.currentAccess() }
         guard access == .granted else { return }
         pending?.cancel()
         pending = Task {

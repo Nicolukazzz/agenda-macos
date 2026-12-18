@@ -144,6 +144,36 @@ struct AgendaSettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: Theme.Space.s) {
+                SectionHeader("Calendar")
+                Card {
+                    CardRow(icon: "iphone", iconColor: appState.calendarSync.access == .granted ? .accentColor : .secondary) {
+                        VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+                            Text(title(for: appState.calendarSync.access == .granted, denied: appState.calendarSync.access == .denied))
+                            Text(detail(error: appState.calendarSync.lastError, last: appState.calendarSync.lastSync, denied: appState.calendarSync.access == .denied))
+                                .font(Theme.Font.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        switch appState.calendarSync.access {
+                        case .notDetermined:
+                            Button("Allow Access") { Task { await appState.calendarSync.requestAccess() } }
+                                .buttonStyle(.glass)
+                        case .granted:
+                            Button("Sync Now") { appState.calendarSync.schedule(delay: .zero) }
+                                .buttonStyle(.glass)
+                        case .denied:
+                            Button("Open Settings") {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .buttonStyle(.glass)
+                        }
+                    }
+                    CardNote(text: "Events with “Add to iPhone Calendar” on go to an Agenda calendar in iCloud, with an alert at their start time, and sync both ways. Events added to that calendar on the iPhone come in here; deleting one there deletes it here.")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionHeader("Backups")
                 Card {
                     CardRow(icon: "clock.arrow.circlepath") {
@@ -168,17 +198,22 @@ struct AgendaSettingsView: View {
     }
 
     private var remindersTitle: String {
-        switch appState.reminders.access {
-        case .granted: "Connected"
-        case .notDetermined: "Not connected"
-        case .denied: "No access"
-        }
+        title(for: appState.reminders.access == .granted, denied: appState.reminders.access == .denied)
     }
 
     private var remindersDetail: String {
-        if let error = appState.reminders.lastError { return "Last sync failed: \(error)" }
-        if let last = appState.reminders.lastSync { return "Last sync: \(last.agenda(date: .omitted, time: .shortened))" }
-        return appState.reminders.access == .denied ? "Allow Agenda in Privacy & Security" : "Syncs while Agenda is open"
+        detail(error: appState.reminders.lastError, last: appState.reminders.lastSync, denied: appState.reminders.access == .denied)
+    }
+
+    /// Shared by the Reminders and Calendar cards.
+    private func title(for granted: Bool, denied: Bool) -> String {
+        granted ? "Connected" : (denied ? "No access" : "Not connected")
+    }
+
+    private func detail(error: String?, last: Date?, denied: Bool) -> String {
+        if let error { return "Last sync failed: \(error)" }
+        if let last { return "Last sync: \(last.agenda(date: .omitted, time: .shortened))" }
+        return denied ? "Allow Agenda in Privacy & Security" : "Syncs while Agenda is open"
     }
 
     private var latestText: String {
