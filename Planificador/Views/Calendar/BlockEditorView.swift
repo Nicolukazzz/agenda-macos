@@ -34,6 +34,7 @@ enum BlockEditorTarget: Identifiable {
 struct BlockEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(AppState.self) private var appState
 
     let target: BlockEditorTarget
     let semester: Semester
@@ -46,6 +47,9 @@ struct BlockEditorView: View {
     @State private var allDay = false
     @State private var repeats = false
     @State private var weekdays: Set<Int> = []
+    /// Last day a repeating event happens.
+    @State private var until = Date.now
+    @State private var addsToCalendar = false
     @State private var location = ""
     @State private var notes = ""
     @State private var askingScope = false
@@ -72,6 +76,7 @@ struct BlockEditorView: View {
             _endTime = State(initialValue: end)
             _area = State(initialValue: preset)
             _weekdays = State(initialValue: [math.calendar.component(.weekday, from: start)])
+            _until = State(initialValue: Self.defaultUntil(for: start, semester: semester, math: math))
         case .existing(let item):
             let block = item.block
             _title = State(initialValue: block.title)
@@ -83,9 +88,16 @@ struct BlockEditorView: View {
             _endTime = State(initialValue: block.isAllDay ? math.date(item.start, atMinutes: 10 * 60) : item.end)
             _repeats = State(initialValue: block.recurrence != nil)
             _weekdays = State(initialValue: block.recurrence?.weekdays ?? [math.calendar.component(.weekday, from: item.start)])
+            _until = State(initialValue: block.recurrence?.until ?? Self.defaultUntil(for: item.start, semester: semester, math: math))
+            _addsToCalendar = State(initialValue: block.addsToCalendar)
             _location = State(initialValue: block.location)
             _notes = State(initialValue: block.notes)
         }
+    }
+
+    /// The end of the semester while it's still ahead; otherwise four weeks out.
+    private static func defaultUntil(for start: Date, semester: Semester, math: CalendarMath) -> Date {
+        semester.endDate >= math.startOfDay(start) ? semester.endDate : math.add(days: 27, to: math.startOfDay(start))
     }
 
     private var existing: CalendarItem? {
@@ -132,6 +144,7 @@ struct BlockEditorView: View {
                 onPrimary: attemptSave)
         }
         .animation(Theme.Motion.snappy, value: repeats)
+        .animation(Theme.Motion.snappy, value: addsToCalendar)
         .animation(Theme.Motion.snappy, value: allDay)
         .animation(Theme.Motion.snappy, value: taskHasTime)
         .animation(Theme.Motion.snappy, value: taskHasDue)
@@ -192,15 +205,38 @@ struct BlockEditorView: View {
 
             Card {
                 CardRow(icon: "repeat", iconColor: repeats ? .accentColor : .secondary) {
-                    CardToggle(title: "Repeats every week", isOn: $repeats)
+                    CardToggle(title: "Repeats", isOn: $repeats)
                 }
                 if repeats {
                     CardDivider()
                     CardRow(icon: "calendar.day.timeline.left") {
                         WeekdayCircles(selection: $weekdays, tint: area.map { Color(hex: $0.colorHex) } ?? .accentColor)
+                        Spacer()
+                        Chip(title: "Every day", isSelected: weekdays.count == 7) { weekdays = Set(1...7) }
                     }
-                    CardNote(text: "Until the end of semester \(semester.name). Skips breaks.")
+                    CardDivider()
+                    CardRow(icon: "flag.checkered") {
+                        Text("Until")
+                        Spacer()
+                        DatePill(date: $until, showsIcon: false)
+                    }
+                    if area?.folderPath != nil {
+                        CardNote(text: "Classes skip the breaks of semester \(semester.name).")
+                    }
                 }
+            }
+
+            Card {
+                CardRow(icon: "iphone", iconColor: addsToCalendar ? .accentColor : .secondary) {
+                    CardToggle(title: "Add to iPhone Calendar", isOn: $addsToCalendar)
+                }
+                if addsToCalendar {
+                    CardNote(text: calendarNote)
+                }
+            }
+            .animation(Theme.Motion.snappy, value: addsToCalendar)
+            .onChange(of: addsToCalendar) {
+                if addsToCalendar { Task { await appState.calendarSync.requestAccess() } }
             }
 
             Card {
@@ -222,6 +258,16 @@ struct BlockEditorView: View {
             }
     }
 
+    private var calendarNote: String {
+        switch appState.calendarSync.access {
+        case .granted: allDay
+            ? "In the Agenda calendar on your iPhone. Changes there come back here."
+            : "In the Agenda calendar on your iPhone, with an alert at the start time. Changes there come back here."
+        case .notDetermined: "Agenda will ask for access to Calendar."
+        case .denied: "Agenda can’t reach Calendar. Allow it in System Settings › Privacy & Security › Calendars."
+        }
+    }
+
     // MARK: State
 
     private var resolved: (title: String, area: Area?) {
@@ -241,6 +287,7 @@ struct BlockEditorView: View {
         if isTask { return nil }
         if newEnd <= newStart { return "The end time must be after the start time." }
         if repeats && weekdays.isEmpty { return "Pick at least one day." }
+        if repeats && math.startOfDay(until) < math.startOfDay(day) { return "The last day must be on or after the first." }
         return nil
     }
 
@@ -259,7 +306,9 @@ struct BlockEditorView: View {
     private func save(_ scope: ChangeScope) {
         let (cleanTitle, finalArea) = resolved
         let finalTitle = cleanTitle.isEmpty ? (finalArea?.name ?? "") : cleanTitle
-        let recurrence = repeats ? WeeklyRecurrence(weekdays: weekdays, until: semester.endDate) : nil
+        // Untouched, a class keeps the semester's exact end, so it follows when the end date moves.
+        let lastDay = math.isSameDay(until, semester.endDate) ? semester.endDate : math.startOfDay(until)
+        let recurrence = repeats ? WeeklyRecurrence(weekdays: weekdays, until: lastDay) : nil
 
         if let item = existing {
             var block = item.block
@@ -280,8 +329,10 @@ struct BlockEditorView: View {
             block.area = finalArea
             block.location = location
             block.notes = notes
+            block.addsToCalendar = addsToCalendar
         } else {
             let block = Block(title: finalTitle, start: newStart, end: newEnd, area: finalArea, recurrence: recurrence, location: location, notes: notes, isAllDay: allDay)
+            block.addsToCalendar = addsToCalendar
             context.insert(block)
         }
         try? context.save()

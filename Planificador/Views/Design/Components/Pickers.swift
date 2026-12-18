@@ -54,7 +54,9 @@ struct AgendaCalendar: View {
     /// Month the header points at; changing it scrolls the calendar there.
     @State private var shown: Date
     private let math = CalendarMath()
-    private static let yearsAround = 10
+    /// MijickCalendarView draws at most 121 months from its start month; ±5 years fits (±10 cut off
+    /// everything after the current month, so no date next year could be picked).
+    private static let yearsAround = 5
 
     init(date: Binding<Date>, onPick: @escaping () -> Void = {}) {
         _date = date

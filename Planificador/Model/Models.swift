@@ -32,7 +32,8 @@ final class Semester {
     func setEndDate(_ newEnd: Date) {
         let oldEnd = endDate
         endDate = newEnd
-        for block in areas.flatMap(\.blocks) {
+        // Only the class timetable follows the term; personal events keep their own last day.
+        for block in areas.flatMap(\.blocks) where block.isClassSchedule {
             guard let until = block.recurrence?.until, until == oldEnd || until > newEnd else { continue }
             block.recurrence?.until = newEnd
         }
@@ -98,6 +99,17 @@ final class Block {
     var linkedTask: TaskItem?
     /// Lasts the whole day: `start` is midnight and `end` the next midnight. Drawn above the hour grid.
     var isAllDay: Bool = false
+
+    /// "Add to iPhone Calendar": keep this event in step with the "Agenda" calendar (and so the iPhone, via iCloud).
+    var addsToCalendar: Bool = false
+    /// `EKEvent.calendarItemIdentifier` of the linked event.
+    var eventID: String?
+    /// `calendarItemExternalIdentifier`, the fallback when iCloud re-identifies the event.
+    var eventExternalID: String?
+    /// The event's calendar. A missing event only counts as deleted while its calendar still exists.
+    var eventCalendarID: String?
+    /// JSON of the `EventFields` at the last sync: the base of the three-way merge.
+    var eventSnapshot: Data?
 
     /// Part of the class timetable (a course's weekly slot from the Schedule tab or an import).
     /// The month view hides these; it shows only what the user creates (tasks and one-off events).
@@ -172,6 +184,20 @@ final class Subtask {
         self.title = title
         self.isDone = false
         self.order = order
+    }
+}
+
+extension Block {
+    var eventFieldsSnapshot: EventFields? {
+        get { eventSnapshot.flatMap { try? JSONDecoder().decode(EventFields.self, from: $0) } }
+        set { eventSnapshot = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    func clearEventLink() {
+        eventID = nil
+        eventExternalID = nil
+        eventCalendarID = nil
+        eventSnapshot = nil
     }
 }
 

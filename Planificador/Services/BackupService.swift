@@ -39,7 +39,8 @@ enum BackupService {
             blocks: blocks.map {
                 .init(id: key($0), title: $0.title, start: $0.start, end: $0.end, notes: $0.notes, location: $0.location,
                       areaID: $0.area.map(key), recurrence: $0.recurrence, exceptionDates: $0.exceptionDates, taskID: $0.linkedTask.map(key),
-                      isAllDay: $0.isAllDay)
+                      isAllDay: $0.isAllDay, addsToCalendar: $0.addsToCalendar, eventID: $0.eventID, eventExternalID: $0.eventExternalID,
+                      eventCalendarID: $0.eventCalendarID, eventSnapshot: $0.eventFieldsSnapshot)
             },
             tasks: tasks.map {
                 .init(id: key($0), title: $0.title, notes: $0.notes, dueDate: $0.dueDate, dueHasTime: $0.dueHasTime, areaID: $0.area.map(key),
@@ -192,6 +193,11 @@ enum BackupService {
                               isAllDay: record.isAllDay ?? false)
             block.exceptionDates = record.exceptionDates
             block.linkedTask = record.taskID.flatMap { tasks[$0] }
+            block.addsToCalendar = record.addsToCalendar ?? false
+            block.eventID = record.eventID
+            block.eventExternalID = record.eventExternalID
+            block.eventCalendarID = record.eventCalendarID
+            block.eventFieldsSnapshot = record.eventSnapshot
             context.insert(block)
         }
         try context.save()

@@ -17,8 +17,12 @@ struct RootView: View {
                     ScheduleImporter.importPending(into: semester, context: context)
                     MoneyCategory.seedDefaults(in: context)
                     appState.reminders.attach(context)
+                    appState.calendarSync.attach(context, semester: semester)
                 }
-                .onReceive(RemindersSync.triggers) { _ in appState.reminders.schedule() }
+                .onReceive(RemindersSync.triggers) { _ in
+                    appState.reminders.schedule()
+                    appState.calendarSync.schedule()
+                }
                 // A save, or the display currency / dollar rate changing: the widget follows (no-op when nothing changed).
                 // One debounced stream, so a burst of saves or preference writes costs a single refresh.
                 .onReceive(Self.widgetTriggers) { _ in

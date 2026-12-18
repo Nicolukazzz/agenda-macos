@@ -23,6 +23,9 @@ final class AppState {
     /// Two-way sync of "Create reminder" tasks with Apple Reminders.
     let reminders = RemindersSync()
 
+    /// Two-way sync of "Add to iPhone Calendar" events with the "Agenda" calendar.
+    let calendarSync = CalendarSync()
+
     // Calendar
     var calendarMode: CalendarMode {
         didSet { if !AppEnvironment.isPreview { UserDefaults.standard.set(calendarMode.rawValue, forKey: "calendarMode") } }
