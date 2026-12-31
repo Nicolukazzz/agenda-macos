@@ -155,7 +155,7 @@ final class TaskItem {
     /// JSON of the `ReminderFields` at the last sync: the base of the three-way merge.
     var reminderSnapshot: Data?
 
-    /// Captured on the iPhone and not fully understood: shown under "To Review" until it's looked at.
+    /// Captured on the iPhone and not looked at yet: shown under "To Review" until it's looked at.
     var needsReview: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \Subtask.task)

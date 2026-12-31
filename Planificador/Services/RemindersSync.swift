@@ -14,7 +14,7 @@ import SwiftData
 /// - Turning the option off, or deleting the task, removes the reminder.
 /// - Deleting the reminder on the iPhone deletes the task.
 /// - Open reminders created anywhere else (iPhone, Mac Reminders) are pulled in as new tasks. Their text is read
-///   like a quick-add line (`PhoneCapture`); what it leaves unclear waits under "To Review".
+///   like a quick-add line (`PhoneCapture`) and they wait under "To Review" unless a `#course` files them.
 ///
 /// Runs only while the app is open: on launch, on every save, when Reminders changes and when the app
 /// comes to the front.

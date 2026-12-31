@@ -1,7 +1,7 @@
 import Foundation
 
 /// Turns a reminder made on the iPhone (typed, or dictated to Siri) into a filed task.
-/// Nothing is silently guessed: whatever the text doesn't say outright marks the task for review.
+/// Everything lands in "To Review", to be looked at on the Mac, unless an explicit `#course` already files it.
 public enum PhoneCapture {
     public struct Course: Equatable, Sendable {
         public var tag: String
@@ -65,9 +65,7 @@ public enum PhoneCapture {
         if tag == nil { tag = mentionedCourse(in: words, courses: courses) }
         if title.isEmpty { title = courses.first { $0.tag == tag }?.name ?? text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-        // Without an explicit course: a guessed course, a date read from words, or no date at all need a look.
-        let needsReview = !isExplicit && (tag != nil || due != nil || !hasDue)
-        return Result(title: title, tag: tag, dueDate: due, hasTime: hasTime, priority: priority, needsReview: needsReview)
+        return Result(title: title, tag: tag, dueDate: due, hasTime: hasTime, priority: priority, needsReview: !isExplicit)
     }
 
     /// A course named in plain words: its full name, or its tag written as an acronym ("BD") or long enough

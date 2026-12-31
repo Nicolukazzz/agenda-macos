@@ -53,8 +53,9 @@ private func date(_ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
         #expect(read("SI PUEDO IR").tag == nil)
     }
 
-    @Test func plainRemindersWithADateNeedNoReview() {
-        #expect(!read("Comprar leche", hasDue: true).needsReview)
+    @Test func plainTasksAlwaysWaitForReview() {
+        #expect(read("Comprar leche", hasDue: true).needsReview)
+        #expect(read("Comprar leche").title == "Comprar leche")
         #expect(read("Comprar leche").needsReview)
         #expect(read("Comprar leche mañana").needsReview)
     }
