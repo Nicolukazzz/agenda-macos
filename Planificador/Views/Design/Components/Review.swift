@@ -4,7 +4,7 @@ import SwiftUI
 
 // Pieces of the review: the inbox of iPhone captures, moving late tasks, and the week at a glance.
 
-/// Tasks captured on the iPhone that the text didn't fully explain. Hidden when there are none.
+/// Tasks captured on the iPhone, waiting for a look: give them a day, a course, or just accept them. Hidden when there are none.
 struct ReviewInbox: View {
     @Query(filter: #Predicate<TaskItem> { $0.needsReview && !$0.isDone }, sort: \TaskItem.createdAt) private var tasks: [TaskItem]
     @Environment(\.modelContext) private var context
@@ -19,6 +19,7 @@ struct ReviewInbox: View {
                     ForEach(Array(tasks.enumerated()), id: \.element.liveID) { index, task in
                         if index > 0 { CardDivider(inset: Theme.Space.l) }
                         TaskActionRow(task: task, onOpen: onOpen) {
+                            RescheduleMenu(task: task, title: "Date")
                             Menu {
                                 ForEach(areas) { area in
                                     Button(area.name) { file(task, in: area) }
@@ -63,10 +64,11 @@ struct TaskActionRow<Actions: View>: View {
     }
 }
 
-/// "Move" menu for a late task: today, tomorrow, next Monday, or no date.
+/// Menu to give a task another day: today, tomorrow, next Monday, or no date.
 struct RescheduleMenu: View {
     @Environment(\.modelContext) private var context
     let task: TaskItem
+    var title = "Move"
     private let math = CalendarMath()
 
     var body: some View {
@@ -77,7 +79,7 @@ struct RescheduleMenu: View {
             Divider()
             Button("No Date") { move(to: nil) }
         } label: {
-            Label("Move", systemImage: "calendar")
+            Label(title, systemImage: "calendar")
         }
         .fixedSize()
     }
