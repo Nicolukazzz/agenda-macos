@@ -7,6 +7,7 @@ enum SidebarItem: Hashable {
     case calendar
     case tasks
     case money
+    case review
     case area(PersistentIdentifier)
 }
 

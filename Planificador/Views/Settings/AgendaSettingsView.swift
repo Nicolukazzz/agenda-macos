@@ -12,6 +12,12 @@ struct AgendaSettingsView: View {
     @AppStorage(MoneySettings.rateKey) private var copPerUSD = MoneySettings.defaultRate
     @AppStorage(ClassAlerts.enabledKey) private var classAlerts = false
     @AppStorage(ClassAlerts.leadKey) private var classAlertLead = ClassAlerts.defaultLead
+    @AppStorage(PhoneSettings.tasksKey) private var phoneTasks = true
+    @AppStorage(PhoneSettings.eventsKey) private var phoneEvents = true
+    @AppStorage(PhoneSettings.classesKey) private var phoneClasses = true
+    @AppStorage(PhoneSettings.briefKey) private var phoneBrief = true
+    @AppStorage(PhoneSettings.briefMinutesKey) private var phoneBriefMinutes = PhoneSettings.defaultBriefMinutes
+    @AppStorage(PhoneSettings.reviewKey) private var phoneReview = true
     @State private var classAlertsDenied = false
 
     var body: some View {
@@ -32,6 +38,8 @@ struct AgendaSettingsView: View {
                     CardNote(text: "Holds one folder per semester (2026-1, 2026-2…), each with a folder per course.")
                 }
             }
+
+            phoneSection
 
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionHeader("Week View")
@@ -195,6 +203,40 @@ struct AgendaSettingsView: View {
             }
         }
         .frame(width: 600, height: 660)
+    }
+
+    private var phoneSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            SectionHeader("iPhone")
+            Card {
+                CardRow(icon: "checklist") { CardToggle(title: "Send new tasks to Reminders", isOn: $phoneTasks) }
+                CardDivider()
+                CardRow(icon: "calendar") { CardToggle(title: "Send new events to Calendar", isOn: $phoneEvents) }
+                CardNote(text: "Each one can still be turned off in its own form.")
+                CardDivider()
+                CardRow(icon: "graduationcap") { CardToggle(title: "Show my classes in Calendar", isOn: $phoneClasses) }
+                CardDivider()
+                CardRow(icon: "sunrise") { CardToggle(title: "Morning summary", isOn: $phoneBrief) }
+                if phoneBrief {
+                    CardDivider()
+                    CardRow(icon: "clock") {
+                        Text("Summary time")
+                        Spacer()
+                        TimePill(time: briefTime, showsIcon: false)
+                    }
+                }
+                CardDivider()
+                CardRow(icon: "tray.full") { CardToggle(title: "Weekly review, Sundays at 18:00", isOn: $phoneReview) }
+                CardNote(text: "Summaries are written a week ahead and ring on the iPhone even with the Mac off. Open Agenda now and then to keep them current.")
+            }
+        }
+        .onChange(of: [phoneClasses, phoneBrief, phoneReview]) { appState.calendarSync.schedule() }
+        .onChange(of: phoneBriefMinutes) { appState.calendarSync.schedule() }
+    }
+
+    private var briefTime: Binding<Date> {
+        let math = CalendarMath()
+        return Binding(get: { math.date(.now, atMinutes: phoneBriefMinutes) }, set: { phoneBriefMinutes = math.minutesIntoDay($0) })
     }
 
     private var remindersTitle: String {

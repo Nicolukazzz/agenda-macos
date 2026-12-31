@@ -84,10 +84,12 @@ public struct AgendaBackup: Codable, Equatable, Sendable {
         public var reminderExternalID: String?
         public var reminderListID: String?
         public var reminderSnapshot: ReminderFields?
+        /// Waiting in the review inbox. Nil in backups from before it existed.
+        public var needsReview: Bool?
         public init(id: String, title: String, notes: String, dueDate: Date?, dueHasTime: Bool, areaID: String?, priority: Int, isDone: Bool, completedAt: Date?, createdAt: Date, subtasks: [SubtaskRecord],
-                    createsReminder: Bool? = nil, reminderID: String? = nil, reminderExternalID: String? = nil, reminderListID: String? = nil, reminderSnapshot: ReminderFields? = nil) {
+                    createsReminder: Bool? = nil, reminderID: String? = nil, reminderExternalID: String? = nil, reminderListID: String? = nil, reminderSnapshot: ReminderFields? = nil, needsReview: Bool? = nil) {
             self.id = id; self.title = title; self.notes = notes; self.dueDate = dueDate; self.dueHasTime = dueHasTime; self.areaID = areaID; self.priority = priority; self.isDone = isDone; self.completedAt = completedAt; self.createdAt = createdAt; self.subtasks = subtasks
-            self.createsReminder = createsReminder; self.reminderID = reminderID; self.reminderExternalID = reminderExternalID; self.reminderListID = reminderListID; self.reminderSnapshot = reminderSnapshot
+            self.createsReminder = createsReminder; self.reminderID = reminderID; self.reminderExternalID = reminderExternalID; self.reminderListID = reminderListID; self.reminderSnapshot = reminderSnapshot; self.needsReview = needsReview
         }
     }
 

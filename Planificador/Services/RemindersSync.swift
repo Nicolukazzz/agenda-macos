@@ -13,7 +13,8 @@ import SwiftData
 ///   (three-way merge against the last synced state, the app wins a tie).
 /// - Turning the option off, or deleting the task, removes the reminder.
 /// - Deleting the reminder on the iPhone deletes the task.
-/// - Open reminders created anywhere else (iPhone, Mac Reminders) are pulled in as new tasks.
+/// - Open reminders created anywhere else (iPhone, Mac Reminders) are pulled in as new tasks. Their text is read
+///   like a quick-add line (`PhoneCapture`); what it leaves unclear waits under "To Review".
 ///
 /// Runs only while the app is open: on launch, on every save, when Reminders changes and when the app
 /// comes to the front.
@@ -186,14 +187,17 @@ final class RemindersSync {
 
             // Open reminders made elsewhere become tasks.
             var pulledIDs: [String] = []
+            let areas = activeAreas(context)
             for id in openIDs where !liveIDs.contains(id) && !previouslyLinked.contains(id) && !removed.contains(id) {
                 guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { continue }
                 let fields = fields(of: reminder)
                 let task = TaskItem(title: fields.title.isEmpty ? "Reminder" : fields.title)
                 apply(fields, to: task)
                 task.createsReminder = true
+                // Linked with the text as it was on the iPhone: the next pass sends the tidied title and date back.
                 link(task, to: reminder, fields: fields)
                 context.insert(task)
+                file(task, capturedAt: reminder.creationDate ?? .now, areas: areas)
                 pulledIDs.append(id)
             }
 
@@ -211,6 +215,27 @@ final class RemindersSync {
             lastError = error.localizedDescription
             Self.log.error("Reminders sync failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    // MARK: Capture
+
+    private func activeAreas(_ context: ModelContext) -> [Area] {
+        let active = try? context.fetch(FetchDescriptor<Semester>(predicate: #Predicate { $0.isActive }))
+        return active?.first?.sortedAreas ?? []
+    }
+
+    /// Course, date and priority from the words of a reminder made on the iPhone.
+    private func file(_ task: TaskItem, capturedAt: Date, areas: [Area]) {
+        let result = PhoneCapture.read(
+            task.title, hasDue: task.dueDate != nil, courses: areas.map { .init(tag: $0.tag, name: $0.name) }, capturedAt: capturedAt)
+        task.title = result.title
+        task.area = result.tag.flatMap { tag in areas.first { $0.tag == tag } }
+        task.priority = max(task.priority, result.priority)
+        if let due = result.dueDate {
+            task.dueDate = result.hasTime ? due : CalendarMath().date(due, atMinutes: 23 * 60 + 59)
+            task.dueHasTime = result.hasTime
+        }
+        task.needsReview = result.needsReview
     }
 
     // MARK: EventKit

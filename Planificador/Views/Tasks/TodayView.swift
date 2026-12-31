@@ -69,6 +69,7 @@ struct TodayView: View {
                 BigButton(title: "Add Expense", systemImage: "banknote", tint: Theme.Palette.success, prominent: false) { addingExpense = true }
             }
             QuickAddBar(areas: semester.sortedAreas)
+            ReviewInbox(areas: semester.sortedAreas) { editingTask = $0 }
 
             itemSection(
                 "Classes",

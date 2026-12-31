@@ -18,6 +18,9 @@ import SwiftData
 /// - Deleting the event on the iPhone deletes it here.
 /// - Events created in the "Agenda" calendar on the iPhone are pulled in as new events.
 ///
+/// - The class timetable goes too when Settings → iPhone says so. Classes belong to the app: deleting a whole
+///   class on the iPhone only takes it off the iPhone (cancelling one day still comes back here).
+///
 /// Runs only while the app is open: on launch, on every save, when Calendar changes and when the app
 /// comes to the front.
 @Observable
@@ -26,16 +29,17 @@ final class CalendarSync {
 
     private(set) var access: Access = CalendarSync.currentAccess()
     private(set) var lastSync: Date?
-    private(set) var lastError: String?
+    var lastError: String?
 
-    @ObservationIgnored private let store = EKEventStore()
-    @ObservationIgnored private var context: ModelContext?
-    @ObservationIgnored private var semester: Semester?
+    // Shared with the brief (`BriefSync.swift`).
+    @ObservationIgnored let store = EKEventStore()
+    @ObservationIgnored private(set) var context: ModelContext?
+    @ObservationIgnored private(set) var semester: Semester?
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var needsAnotherPass = false
 
-    private static let log = Logger(subsystem: "com.nicolas.agenda", category: "Calendar")
+    static let log = Logger(subsystem: "com.nicolas.agenda", category: "Calendar")
     private static let linkedKey = "calendar.linkedIDs"
     private static let removedKey = "calendar.removedIDs"
     private static let calendarKey = "calendar.agendaCalendarID"
@@ -43,7 +47,7 @@ final class CalendarSync {
     /// How far around today events made on the iPhone are looked for.
     private static let pullWindow: (past: Int, future: Int) = (30, 400)
 
-    private let math = CalendarMath()
+    let math = CalendarMath()
     private var calendar: Calendar { math.calendar }
 
     private static func currentAccess() -> Access {
@@ -102,10 +106,20 @@ final class CalendarSync {
         repeat {
             needsAnotherPass = false
             syncOnce()
+            syncBrief()
         } while needsAnotherPass
     }
 
     // MARK: Pass
+
+    /// Marked by hand, or part of the active timetable while classes go to the iPhone. A class already there
+    /// stays after the semester ends; one that ended before is never sent.
+    private func belongsInCalendar(_ block: Block) -> Bool {
+        if block.addsToCalendar { return true }
+        guard PhoneSettings.sendsClasses, block.isClassSchedule, let semester, block.area?.semester === semester,
+              let until = block.recurrence?.until else { return false }
+        return block.eventID != nil || until >= math.startOfDay(.now)
+    }
 
     private func syncOnce() {
         guard let context, access == .granted else { return }
@@ -117,7 +131,7 @@ final class CalendarSync {
             Self.log.error("Calendar sync could not read events: \(error.localizedDescription, privacy: .public)")
             return
         }
-        let wantsCalendar = blocks.contains { $0.addsToCalendar }
+        let wantsCalendar = blocks.contains(where: belongsInCalendar)
 
         let defaults = UserDefaults.standard
         let previouslyLinked = Set(defaults.stringArray(forKey: Self.linkedKey) ?? [])
@@ -135,7 +149,7 @@ final class CalendarSync {
             let target = try agendaCalendar(creating: wantsCalendar)
 
             for block in blocks {
-                if !block.addsToCalendar {
+                if !belongsInCalendar(block) {
                     // Option turned off: the event goes away.
                     if let id = block.eventID {
                         if let event = event(for: block) {
@@ -159,7 +173,8 @@ final class CalendarSync {
                     // The app removed it (e.g. the event came back with ⌘Z): make a fresh one.
                     block.clearEventLink()
                     needsAnotherPass = true
-                } else if let calendarID = block.eventCalendarID, store.calendar(withIdentifier: calendarID) != nil {
+                } else if let calendarID = block.eventCalendarID, store.calendar(withIdentifier: calendarID) != nil,
+                          block.addsToCalendar || !block.isClassSchedule {
                     deletedOnPhone.append(block)
                 }
                 // Otherwise its calendar isn't available right now (iCloud signed out?): leave it alone.
@@ -219,13 +234,18 @@ final class CalendarSync {
 
     /// The "Agenda" calendar, in the same account as the default calendar (iCloud, so it reaches the iPhone).
     private func agendaCalendar(creating: Bool) throws -> EKCalendar? {
+        try managedCalendar(titled: Self.calendarTitle, key: Self.calendarKey, color: .systemIndigo, creating: creating)
+    }
+
+    /// One of the app's own calendars, found by its saved identifier or its title, created when asked to.
+    func managedCalendar(titled title: String, key: String, color: NSColor, creating: Bool) throws -> EKCalendar? {
         let defaults = UserDefaults.standard
-        if let id = defaults.string(forKey: Self.calendarKey), let found = store.calendar(withIdentifier: id) {
+        if let id = defaults.string(forKey: key), let found = store.calendar(withIdentifier: id) {
             return found
         }
         let writable = store.calendars(for: .event).filter(\.allowsContentModifications)
-        if let found = writable.first(where: { $0.title == Self.calendarTitle }) {
-            defaults.set(found.calendarIdentifier, forKey: Self.calendarKey)
+        if let found = writable.first(where: { $0.title == title }) {
+            defaults.set(found.calendarIdentifier, forKey: key)
             return found
         }
         guard creating else { return nil }
@@ -239,18 +259,18 @@ final class CalendarSync {
         var lastError: Error?
         for source in iCloud + fallback where tried.insert(source.sourceIdentifier).inserted {
             let created = EKCalendar(for: .event, eventStore: store)
-            created.title = Self.calendarTitle
+            created.title = title
             created.source = source
-            created.cgColor = NSColor.systemIndigo.cgColor
+            created.cgColor = color.cgColor
             do {
                 try store.saveCalendar(created, commit: true)
             } catch {
                 lastError = error
-                Self.log.error("Could not create the Agenda calendar in \(source.title, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                Self.log.error("Could not create the \(title, privacy: .public) calendar in \(source.title, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 continue
             }
-            defaults.set(created.calendarIdentifier, forKey: Self.calendarKey)
-            Self.log.info("Created the Agenda calendar in \(source.title, privacy: .public)")
+            defaults.set(created.calendarIdentifier, forKey: key)
+            Self.log.info("Created the \(title, privacy: .public) calendar in \(source.title, privacy: .public)")
             return created
         }
         throw lastError ?? CalendarError.noAccount
@@ -311,6 +331,10 @@ final class CalendarSync {
         event.calendar = target
         let fields = fields(of: block)
         apply(fields, to: event, timesChanged: true, recurrenceChanged: true)
+        if block.isClassSchedule {
+            // Time to walk there: the same lead as the Mac's class alerts.
+            event.alarms = [EKAlarm(relativeOffset: TimeInterval(-ClassAlerts.leadMinutes * 60))]
+        }
         // Committed right away so the identifiers are final before they're stored.
         try store.save(event, span: .futureEvents, commit: true)
         if try removeOccurrences(on: fields.exceptions, of: event, recurrence: fields.recurrence) {
@@ -384,11 +408,17 @@ final class CalendarSync {
 
     private func fields(of block: Block) -> EventFields {
         let recurrence = block.recurrence.map { EventRepeat(weekdays: $0.weekdays, until: EventDay($0.until, calendar: calendar)) }
+        var start = block.start
+        if block.isClassSchedule {
+            let first = EventSchedule.firstDay(start: start, recurrence: recurrence, calendar: calendar)
+            start = math.date(first.date(calendar: calendar), keepingTimeOf: start)
+        }
+        let end = start.addingTimeInterval(block.end.timeIntervalSince(block.start))
         let skipped = block.exceptionDates.map { EventDay($0, calendar: calendar) } + breakDays(for: block)
         return EventFields(
             title: block.title, notes: block.notes, location: block.location,
-            start: block.start, end: block.end, isAllDay: block.isAllDay, recurrence: recurrence,
-            exceptions: EventSchedule.exceptions(skipped, start: block.start, recurrence: recurrence, calendar: calendar))
+            start: start, end: end, isAllDay: block.isAllDay, recurrence: recurrence,
+            exceptions: EventSchedule.exceptions(skipped, start: start, recurrence: recurrence, calendar: calendar))
     }
 
     /// `base` stands in for a repetition the app can't hold (monthly, every other week…): that's left as it was.

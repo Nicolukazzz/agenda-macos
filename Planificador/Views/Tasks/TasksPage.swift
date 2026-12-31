@@ -16,6 +16,7 @@ struct TasksPage: View {
             BigButton(title: "New Task", systemImage: "plus.circle.fill") { creating = .newTask(area: filter) }
             QuickAddBar(areas: semester.sortedAreas, defaultArea: filter)
             CourseChips(selection: $filter, areas: semester.sortedAreas, noneTitle: "All")
+            ReviewInbox(areas: semester.sortedAreas) { editing = $0 }
             TaskListView(area: filter, showCompleted: showCompleted) { editing = $0 }
         }
         .navigationTitle("Tasks")

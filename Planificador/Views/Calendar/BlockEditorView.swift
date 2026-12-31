@@ -77,6 +77,8 @@ struct BlockEditorView: View {
             _area = State(initialValue: preset)
             _weekdays = State(initialValue: [math.calendar.component(.weekday, from: start)])
             _until = State(initialValue: Self.defaultUntil(for: start, semester: semester, math: math))
+            _addsToCalendar = State(initialValue: PhoneSettings.sendsEvents)
+            _taskCreatesReminder = State(initialValue: PhoneSettings.sendsTasks)
         case .existing(let item):
             let block = item.block
             _title = State(initialValue: block.title)
@@ -232,6 +234,8 @@ struct BlockEditorView: View {
                 }
                 if addsToCalendar {
                     CardNote(text: calendarNote)
+                } else if existing?.block.isClassSchedule == true, PhoneSettings.sendsClasses {
+                    CardNote(text: "Your class timetable already goes to the iPhone (Settings → iPhone).")
                 }
             }
             .animation(Theme.Motion.snappy, value: addsToCalendar)
@@ -357,6 +361,7 @@ struct BlockEditorView: View {
         let task = TaskItem(
             title: cleanTitle.isEmpty ? item.block.title : cleanTitle,
             dueDate: allDay ? math.date(day, atMinutes: 23 * 60 + 59) : newStart, dueHasTime: !allDay, area: finalArea, notes: notes)
+        task.createsReminder = PhoneSettings.sendsTasks
         context.insert(task)
         context.delete(item.block)
         try? context.save()

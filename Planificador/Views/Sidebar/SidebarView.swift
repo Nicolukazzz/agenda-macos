@@ -8,6 +8,8 @@ struct SidebarView: View {
 
     @Query(filter: #Predicate<TaskItem> { !$0.isDone && $0.dueDate != nil }) private var openTasks: [TaskItem]
 
+    @Query(filter: #Predicate<TaskItem> { $0.needsReview && !$0.isDone }) private var toReview: [TaskItem]
+
     @State private var showingSemesterSettings = false
     @State private var showingNewArea = false
     @State private var showingNewSemester = false
@@ -23,6 +25,9 @@ struct SidebarView: View {
                 Label("Calendar", systemImage: "calendar").tag(SidebarItem.calendar)
                 Label("Tasks", systemImage: "checklist").tag(SidebarItem.tasks)
                 Label("Money", systemImage: "banknote").tag(SidebarItem.money)
+                Label("Review", systemImage: "tray.full")
+                    .badge(toReview.count)
+                    .tag(SidebarItem.review)
             }
 
             Section {

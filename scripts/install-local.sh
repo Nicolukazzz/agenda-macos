@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Build Agenda in Release and install it as /Applications/Agenda.app.
-# Ad-hoc signed and without hardened runtime: this is a personal, local-only app.
+# Signed with this Mac's own certificate (scripts/signing-identity.sh) so macOS keeps the Reminders and Calendar
+# permissions between installs. No hardened runtime: this is a personal, local-only app.
 # Built only for this Mac's processor and stripped of symbols, so the installed app stays small.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,6 +14,14 @@ xcodebuild -project Planificador.xcodeproj -scheme Planificador -configuration R
   ENABLE_HARDENED_RUNTIME=NO ONLY_ACTIVE_ARCH=YES DEPLOYMENT_POSTPROCESSING=YES build | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
 
 [[ -d "$PRODUCT" ]] || { echo "Build product not found: $PRODUCT"; exit 1; }
+
+# xcodebuild signs ad hoc, and that identity changes on every build. Sign again with the stable one, inside out.
+source scripts/signing-identity.sh
+for bundle in "$PRODUCT"/Contents/PlugIns/*.appex "$PRODUCT"; do
+  codesign --force --sign "$SIGNING_HASH" --keychain "$SIGNING_KEYCHAIN" --timestamp=none \
+    --preserve-metadata=entitlements,identifier,flags "$bundle"
+done
+codesign --verify --deep --strict "$PRODUCT"
 
 osascript -e 'tell application id "com.nicolas.agenda" to quit' 2>/dev/null || true
 # Wait for it to really exit; otherwise `open` below just re-activates the old process.

@@ -135,6 +135,7 @@ struct TaskEditorView: View {
         let start = math.date(blockDay, keepingTimeOf: blockStart)
         let block = Block(title: task.title, start: start, end: start.addingTimeInterval(3600), area: task.area)
         block.linkedTask = task
+        block.addsToCalendar = PhoneSettings.sendsEvents
         withAnimation(Theme.Motion.snappy) { context.insert(block) }
     }
 
@@ -162,6 +163,7 @@ struct TaskEditorView: View {
 
     private func close() {
         commitTitle()
+        task.needsReview = false
         try? context.save()
         dismiss()
     }

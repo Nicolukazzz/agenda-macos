@@ -60,6 +60,7 @@ struct AgendaCommands: Commands {
             Button("Calendar") { appState.selection = .calendar }.keyboardShortcut("2")
             Button("Tasks") { appState.selection = .tasks }.keyboardShortcut("3")
             Button("Money") { appState.selection = .money }.keyboardShortcut("4")
+            Button("Weekly Review") { appState.selection = .review }.keyboardShortcut("5")
             Divider()
             Button("Go to Today") {
                 appState.selection = .calendar
