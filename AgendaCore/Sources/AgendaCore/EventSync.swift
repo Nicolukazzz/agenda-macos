@@ -116,6 +116,12 @@ public enum EventSchedule {
         return result
     }
 
+    /// The first day a series really happens. Classes are anchored on the semester's first day, which is often
+    /// not one of their weekdays; Calendar would show an extra class there.
+    public static func firstDay(start: Date, recurrence: EventRepeat?, calendar: Calendar = .current) -> EventDay {
+        days(start: start, recurrence: recurrence, calendar: calendar, limit: 7).first ?? EventDay(start, calendar: calendar)
+    }
+
     /// Exceptions that matter: only days the series would actually hit.
     public static func exceptions(_ days: some Sequence<EventDay>, start: Date, recurrence: EventRepeat?, calendar: Calendar = .current) -> [EventDay] {
         let hits = Set(self.days(start: start, recurrence: recurrence, calendar: calendar))

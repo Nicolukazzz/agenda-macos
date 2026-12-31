@@ -243,6 +243,7 @@ struct CalendarView: View {
         if parts[0] == "task", let task = task(withKey: parts[1]) {
             let block = Block(title: task.title, start: start, end: start.addingTimeInterval(3600), area: task.area)
             block.linkedTask = task
+            block.addsToCalendar = PhoneSettings.sendsEvents
             withAnimation(Theme.Motion.snappy) { context.insert(block) }
             return true
         }

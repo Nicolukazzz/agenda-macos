@@ -47,7 +47,7 @@ enum BackupService {
                       priority: $0.priority, isDone: $0.isDone, completedAt: $0.completedAt, createdAt: $0.createdAt,
                       subtasks: $0.subtasks.sorted { $0.order < $1.order }.map { .init(title: $0.title, isDone: $0.isDone, order: $0.order) },
                       createsReminder: $0.createsReminder, reminderID: $0.reminderID, reminderExternalID: $0.reminderExternalID,
-                      reminderListID: $0.reminderListID, reminderSnapshot: $0.reminderFieldsSnapshot)
+                      reminderListID: $0.reminderListID, reminderSnapshot: $0.reminderFieldsSnapshot, needsReview: $0.needsReview)
             },
             moneyCategories: categories.map {
                 .init(id: key($0), name: $0.name, tag: $0.tag, emoji: $0.emoji, colorHex: $0.colorHex, kind: $0.kind, sortOrder: $0.sortOrder, isArchived: $0.isArchived)
@@ -179,6 +179,7 @@ enum BackupService {
             task.reminderExternalID = record.reminderExternalID
             task.reminderListID = record.reminderListID
             task.reminderFieldsSnapshot = record.reminderSnapshot
+            task.needsReview = record.needsReview ?? false
             context.insert(task)
             for sub in record.subtasks {
                 let subtask = Subtask(title: sub.title, order: sub.order)

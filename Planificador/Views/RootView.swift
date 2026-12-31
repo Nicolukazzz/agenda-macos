@@ -37,6 +37,9 @@ struct RootView: View {
                     if url.host() == "task" { appState.pendingCommand = .newTask; return }
                     // The Today widget.
                     if url.host() == "today" { appState.selection = .today; return }
+                    // The links in the iPhone summaries, when opened on the Mac.
+                    if url.host() == "brief" { appState.selection = .today; return }
+                    if url.host() == "review" { appState.selection = .review; return }
                     // Widget buttons: repeat a frequent entry, or open Money ready to type.
                     guard url.host() == "money" else { return }
                     appState.selection = .money
@@ -81,8 +84,8 @@ struct MainSplitView: View {
         .id(appState.today)
         .environment(\.now, now)
         .task { await tick() }
-        // The view is rebuilt each new day (`.id` above), so this also runs after midnight.
-        .task {
+        // Keyed on the day so it runs again after midnight: `.id` above only rebuilds what's inside it.
+        .task(id: appState.today) {
             MoneyService.chargeRecurring(context)
             MoneyService.refreshWidgets(context)
             // The app can stay open for weeks: the daily backup can't depend on a relaunch.
@@ -90,6 +93,8 @@ struct MainSplitView: View {
             // Each new day pushes the two weeks of class alerts one day further.
             ClassAlerts.refresh(context, semester: semester)
             TodayWidget.refresh(context, semester: semester)
+            // ...and the iPhone summaries.
+            appState.calendarSync.schedule()
         }
         .onReceive(Self.dayChanges) { _ in
             now = .now
@@ -137,6 +142,8 @@ struct MainSplitView: View {
             TasksPage(semester: semester)
         case .money:
             MoneyPage()
+        case .review:
+            ReviewPage(semester: semester)
         case .area(let id):
             if let area = context.model(for: id) as? Area, area.semester != nil {
                 CourseView(area: area)

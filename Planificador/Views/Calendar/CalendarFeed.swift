@@ -91,7 +91,7 @@ enum BlockActions {
         source.exceptionDates.append(math.startOfDay(item.start))
         let copy = Block(title: source.title, start: item.start, end: item.end, area: source.area, location: source.location, notes: source.notes, isAllDay: source.isAllDay)
         // The moved day stays on the iPhone too, as its own event.
-        copy.addsToCalendar = source.addsToCalendar
+        copy.addsToCalendar = source.addsToCalendar || source.eventID != nil
         context.insert(copy)
         return copy
     }

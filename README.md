@@ -2,7 +2,7 @@
 
 A native macOS planner for university life: an Outlook-style calendar, quick-add tasks per course, and Markdown notes that live in your own class folders. Built with SwiftUI, SwiftData and Liquid Glass.
 
-Agenda is **fully offline**: no accounts, no servers, no network code. Everything stays on your Mac. The one optional bridge out is Apple Reminders: tasks marked "Create reminder" are kept in step with it (and so with your iPhone, through your own iCloud).
+Agenda is **fully offline**: no accounts, no servers, no network code. Everything stays on your Mac. The one bridge out is Apple Reminders and Calendar, which reach your iPhone through your own iCloud; each part can be turned off in Settings → iPhone.
 
 ## Features
 
@@ -13,6 +13,8 @@ Agenda is **fully offline**: no accounts, no servers, no network code. Everythin
 - **Notes** — Markdown files in `<Course>/Notas/`, with an edit / split / preview editor, autosave, live reload when another app edits a file, and conflict handling. Files outside `Notas/` open read-only.
 - **Files** — the course folder with Finder icons and Quick Look. Never moves, renames or deletes anything.
 - **Money** — log what you spend or earn in one line: `Peluquería 25k #belleza`, `Claude 20 usd ayer`, `+2m sueldo`. Pesos and dollars (each entry keeps the rate of its day), totals and balance per month, where it went by category, day by day, and the pace against last month. Subscriptions and salaries log themselves on their day.
+- **iPhone** — no extra app: reminders like `Lab #os friday` come in as filed tasks, unclear ones wait under To Review; events and classes show in the iPhone's calendar, with a morning summary and a Sunday review alert.
+- **Weekly review** — the inbox, late tasks with one-click moves, and the next seven days on one page.
 - **Widgets** — desktop widgets with the month's spending and one-click buttons for what you log most.
 - **Backups** — a daily JSON backup (last 14 kept), export/import, and guided restore if the database can't be opened.
 
@@ -28,7 +30,7 @@ cd AgendaCore && swift test     # logic tests
 cd .. && scripts/install-local.sh   # Release build, installs /Applications/Agenda.app
 ```
 
-The app is ad-hoc signed for personal use. To distribute it, set your own team and bundle identifier.
+The install script signs with a self-signed certificate it creates once on your Mac, so permissions survive updates. To distribute it, set your own team and bundle identifier.
 
 ## Project layout
 

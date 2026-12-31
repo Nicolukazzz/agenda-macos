@@ -183,6 +183,7 @@ struct QuickAddBar: View {
         let task = TaskItem(
             title: result.title.isEmpty ? (parsedArea?.name ?? "Task") : result.title,
             dueDate: due, dueHasTime: result.hasTime, area: parsedArea, priority: result.priority)
+        task.createsReminder = PhoneSettings.sendsTasks
         withAnimation(Theme.Motion.snappy) { context.insert(task) }
         try? context.save()
         text = ""

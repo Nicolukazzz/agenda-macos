@@ -32,6 +32,8 @@ enum Theme {
         /// Leading inset of row separators: row padding + icon + spacing.
         static let rowInset: CGFloat = 58
         static let dot: CGFloat = 8
+        /// "Wed 14" in front of a day's outline.
+        static let dayLabelWidth: CGFloat = 72
         static let badge: CGFloat = 40
         static let dayCircle: CGFloat = 30
         static let sheetWidth: CGFloat = 540
